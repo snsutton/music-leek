@@ -65,7 +65,6 @@ describe('TriviaService', () => {
   beforeEach(() => {
     process.env.LASTFM_API_KEY = 'test-key';
     (Storage.atomicUpdate as jest.Mock).mockImplementation(async (_guildId, updater) => updater({}));
-    jest.spyOn(global, 'setTimeout').mockImplementation(((fn: () => void) => { fn(); return 0; }) as unknown as typeof setTimeout);
   });
 
   afterEach(() => {
@@ -84,60 +83,11 @@ describe('TriviaService', () => {
       expect((axios.get as jest.Mock).mock.calls[0][1].params.track).toBe('Song A');
     });
 
-    it('falls back to MusicBrainz writers and release year', async () => {
-      (axios.get as jest.Mock)
-        .mockResolvedValueOnce({ data: { track: {} } })
-        .mockResolvedValueOnce({ data: { recordings: [{ id: 'rec1', score: 100, 'first-release-date': '1983-06-01' }] } })
-        .mockResolvedValueOnce({ data: { relations: [{ type: 'performance', work: { id: 'work1' } }] } })
-        .mockResolvedValueOnce({ data: { relations: [
-          { type: 'composer', artist: { name: 'Jane Doe' } },
-          { type: 'lyricist', artist: { name: 'Jane Doe' } },
-          { type: 'writer', artist: { name: 'John Roe' } }
-        ] } });
-
-      const trivia = await TriviaService.getTrivia('Song B', 'Artist B');
-
-      expect(trivia).toEqual({ text: 'Written by Jane Doe and John Roe. First released in 1983.', source: 'MusicBrainz' });
-    });
-
-    it('retries MusicBrainz when it is busy', async () => {
-      (axios.get as jest.Mock)
-        .mockResolvedValueOnce({ data: { track: {} } })
-        .mockRejectedValueOnce({ response: { status: 503 } })
-        .mockRejectedValueOnce({ response: { status: 429 } })
-        .mockResolvedValueOnce({ data: { recordings: [{ id: 'rec1', score: 100, 'first-release-date': '1976-03-26' }] } })
-        .mockResolvedValueOnce({ data: { relations: [] } });
-
-      const trivia = await TriviaService.getTrivia('Song B', 'Artist B');
-
-      expect(trivia).toEqual({ text: 'First released in 1976.', source: 'MusicBrainz' });
-      expect(axios.get).toHaveBeenCalledTimes(5);
-    });
-
-    it('gives up after three MusicBrainz retries', async () => {
-      (axios.get as jest.Mock)
-        .mockResolvedValueOnce({ data: { track: {} } })
-        .mockRejectedValue({ response: { status: 503 } });
-
-      await expect(TriviaService.getTrivia('Song B', 'Artist B')).rejects.toEqual({ response: { status: 503 } });
-      expect(axios.get).toHaveBeenCalledTimes(5);
-    });
-
-    it('does not retry MusicBrainz client errors', async () => {
-      (axios.get as jest.Mock)
-        .mockResolvedValueOnce({ data: { track: {} } })
-        .mockRejectedValue({ response: { status: 400 } });
-
-      await expect(TriviaService.getTrivia('Song B', 'Artist B')).rejects.toEqual({ response: { status: 400 } });
-      expect(axios.get).toHaveBeenCalledTimes(2);
-    });
-
-    it('returns null when MusicBrainz has no confident match', async () => {
-      (axios.get as jest.Mock)
-        .mockResolvedValueOnce({ data: { track: {} } })
-        .mockResolvedValueOnce({ data: { recordings: [{ id: 'rec1', score: 40 }] } });
+    it('returns null when Last.fm has no wiki summary', async () => {
+      (axios.get as jest.Mock).mockResolvedValue({ data: { track: {} } });
 
       expect(await TriviaService.getTrivia('Song B', 'Artist B')).toBeNull();
+      expect(axios.get).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -192,19 +142,6 @@ describe('TriviaService', () => {
 
       expect(channel.send).not.toHaveBeenCalled();
       expect(league.trivia.usedSubmissionIndices).toEqual([0, 1]);
-    });
-
-    it('leaves a song unused when MusicBrainz keeps erroring so it is retried tomorrow', async () => {
-      (axios.get as jest.Mock)
-        .mockResolvedValueOnce({ data: {} })
-        .mockRejectedValue({ response: { status: 503 } });
-      const { client, channel } = makeClient();
-      const league = makeLeague([makeRound()]);
-
-      await TriviaService.postDailyTrivia(client, league, MORNING);
-
-      expect(channel.send).not.toHaveBeenCalled();
-      expect(league.trivia).toEqual({ roundNumber: 1, usedSubmissionIndices: [], lastRunDate: '2026-11-14' });
     });
 
     it('does not post on a day with a deadline', async () => {

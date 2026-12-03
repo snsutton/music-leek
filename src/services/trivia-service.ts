@@ -5,17 +5,12 @@ import { Storage } from '../utils/storage';
 import { NotificationTemplates } from './notification-templates';
 
 const LASTFM_API_URL = 'https://ws.audioscrobbler.com/2.0/';
-const MUSICBRAINZ_API_URL = 'https://musicbrainz.org/ws/2';
-// MusicBrainz requires an identifying User-Agent and allows 1 request per second
-const MUSICBRAINZ_USER_AGENT = 'MusicLeek/1.0.0 ( https://github.com/snsutton/music-leek-claude )';
-const MUSICBRAINZ_DELAY_MS = 1100;
-const MUSICBRAINZ_MIN_SCORE = 90;
 const MAX_TRIVIA_LENGTH = 1000;
 const POST_HOUR_EASTERN = 9;
 
 export interface SongTrivia {
   text: string;
-  source: 'Last.fm' | 'MusicBrainz';
+  source: 'Last.fm';
 }
 
 /**
@@ -52,50 +47,12 @@ function sanitizeLastFmSummary(summary: string): string {
   return text.trim();
 }
 
-function escapeLucene(value: string): string {
-  return value.replace(/[\\"]/g, '\\$&');
-}
-
-function joinNames(names: string[]): string {
-  if (names.length <= 1) return names.join('');
-  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise(resolve => setTimeout(resolve, ms));
-}
-
-// Waits before each retry when MusicBrainz is busy (503), rate limiting (429), or unreachable
-const MUSICBRAINZ_RETRY_DELAYS_MS = [5000, 15000, 30000];
-
-async function musicBrainzGet(url: string, params: Record<string, unknown>) {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      return await axios.get(url, {
-        params: { ...params, fmt: 'json' },
-        headers: { 'User-Agent': MUSICBRAINZ_USER_AGENT },
-        timeout: 10000
-      });
-    } catch (error) {
-      const status: number | undefined = (error as { response?: { status?: number } })?.response?.status;
-      const retryable = status === undefined || status === 429 || status === 503;
-      if (!retryable || attempt >= MUSICBRAINZ_RETRY_DELAYS_MS.length) throw error;
-
-      const delay = MUSICBRAINZ_RETRY_DELAYS_MS[attempt];
-      console.warn(`[Trivia] MusicBrainz request failed (${status ?? 'no response'}), retrying in ${delay / 1000}s`);
-      await sleep(delay);
-    }
-  }
-}
-
 export class TriviaService {
   /**
-   * Look up a piece of trivia for a song: the Last.fm wiki summary when one exists,
-   * otherwise a fact built from MusicBrainz songwriter and release data.
+   * Look up a piece of trivia for a song: the Last.fm wiki summary when one exists.
    */
   static async getTrivia(songTitle: string, artist: string): Promise<SongTrivia | null> {
-    const title = cleanTitle(songTitle);
-    return (await this.getLastFmTrivia(title, artist)) ?? (await this.getMusicBrainzTrivia(title, artist));
+    return this.getLastFmTrivia(cleanTitle(songTitle), artist);
   }
 
   private static async getLastFmTrivia(title: string, artist: string): Promise<SongTrivia | null> {
@@ -119,47 +76,6 @@ export class TriviaService {
     } catch (error) {
       console.error(`[Trivia] Last.fm lookup failed for "${title}" by ${artist}:`, error);
       return null;
-    }
-  }
-
-  private static async getMusicBrainzTrivia(title: string, artist: string): Promise<SongTrivia | null> {
-    try {
-      const search = await musicBrainzGet(`${MUSICBRAINZ_API_URL}/recording`, {
-        query: `recording:"${escapeLucene(title)}" AND artist:"${escapeLucene(artist)}"`,
-        limit: 1
-      });
-
-      const recording = search.data?.recordings?.[0];
-      if (!recording || (recording.score ?? 0) < MUSICBRAINZ_MIN_SCORE) return null;
-
-      const facts: string[] = [];
-
-      // Songwriters live on the work the recording is a performance of
-      await sleep(MUSICBRAINZ_DELAY_MS);
-      const recordingDetail = await musicBrainzGet(`${MUSICBRAINZ_API_URL}/recording/${recording.id}`, { inc: 'work-rels' });
-      const workId: string | undefined = recordingDetail.data?.relations
-        ?.find((rel: { type: string }) => rel.type === 'performance')?.work?.id;
-
-      if (workId) {
-        await sleep(MUSICBRAINZ_DELAY_MS);
-        const work = await musicBrainzGet(`${MUSICBRAINZ_API_URL}/work/${workId}`, { inc: 'artist-rels' });
-        const writers: string[] = Array.from(new Set(
-          (work.data?.relations ?? [])
-            .filter((rel: { type: string }) => ['writer', 'composer', 'lyricist'].includes(rel.type))
-            .map((rel: { artist?: { name: string } }) => rel.artist?.name)
-            .filter(Boolean)
-        ));
-        if (writers.length > 0) facts.push(`Written by ${joinNames(writers)}.`);
-      }
-
-      const firstReleaseDate: string | undefined = recording['first-release-date'];
-      if (firstReleaseDate) facts.push(`First released in ${firstReleaseDate.slice(0, 4)}.`);
-
-      return facts.length > 0 ? { text: facts.join(' '), source: 'MusicBrainz' } : null;
-    } catch (error) {
-      // Rethrow so the caller retries this song tomorrow instead of marking it used
-      console.error(`[Trivia] MusicBrainz lookup failed for "${title}" by ${artist}:`, error);
-      throw error;
     }
   }
 
@@ -195,13 +111,7 @@ export class TriviaService {
         const submission = round.submissions[index];
         if (!submission) continue;
 
-        let trivia: SongTrivia | null;
-        try {
-          trivia = await this.getTrivia(submission.songTitle, submission.artist);
-        } catch {
-          break;
-        }
-
+        const trivia = await this.getTrivia(submission.songTitle, submission.artist);
         newlyUsed.push(index);
         if (trivia) {
           posted = { submission, trivia };
