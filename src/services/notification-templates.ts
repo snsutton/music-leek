@@ -233,14 +233,14 @@ export class NotificationTemplates {
   }
 
   /**
-   * DM Notification: Submission deadline reminder (~2h notice)
+   * DM Notification: Submission deadline reminder (~12h notice)
    */
   static submissionReminder(league: League, round: Round): EmbedBuilder {
     return new EmbedBuilder()
       .setColor(0xE74C3C)
-      .setTitle(`⏰ Last Call: Submit Your Song!`)
+      .setTitle(`⏰ Reminder: Submit Your Song!`)
       .setDescription(
-        `You have about **2 hours** left to submit your song for **${league.name}**!\n\n` +
+        `You have about **12 hours** left to submit your song for **${league.name}**!\n\n` +
         `**Prompt:** "${round.prompt}"\n` +
         `**Deadline:** <t:${Math.floor(toTimestamp(round.submissionDeadline) / 1000)}:F>\n\n` +
         `Submit now with \`/submit-song\` before time runs out!`
@@ -292,14 +292,14 @@ export class NotificationTemplates {
   }
 
   /**
-   * DM Notification: Voting deadline reminder (~2h notice)
+   * DM Notification: Voting deadline reminder (~12h notice)
    */
   static votingReminder(league: League, round: Round): EmbedBuilder {
     return new EmbedBuilder()
       .setColor(0xE74C3C)
-      .setTitle(`⏰ Last Call: Cast Your Votes!`)
+      .setTitle(`⏰ Reminder: Cast Your Votes!`)
       .setDescription(
-        `You have about **2 hours** left to vote in **${league.name}**!\n\n` +
+        `You have about **12 hours** left to vote in **${league.name}**!\n\n` +
         `**Prompt:** "${round.prompt}"\n` +
         `**Deadline:** <t:${Math.floor(toTimestamp(round.votingDeadline) / 1000)}:F>\n\n` +
         (round.playlist

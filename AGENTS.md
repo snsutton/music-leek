@@ -57,7 +57,7 @@ music-leek/
 
 - `src/services/notification-service.ts` - DM notifications with error handling
 - `src/services/notification-templates.ts` - Embed templates for all notification types
-- `src/services/scheduler.ts` - Hourly background task for deadline reminders
+- `src/services/scheduler.ts` - Background task (every 30 min) for deadline reminders
 - `src/services/spotify-oauth-service.ts` - OAuth2 flow for Spotify
 - `src/services/spotify-playlist-service.ts` - Playlist creation from submissions
 - `src/services/voting-service.ts` - Vote validation and score calculation
