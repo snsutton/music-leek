@@ -12,14 +12,14 @@ import { TriviaService } from './trivia-service';
 
 /**
  * Background scheduler that checks for upcoming deadlines every 30 minutes,
- * sends reminder notifications ~2 hours before deadlines,
+ * sends reminder notifications ~12 hours before deadlines,
  * then auto-transitions phases when deadlines pass
  */
 export class Scheduler {
   private static intervalId: NodeJS.Timeout | null = null;
   private static readonly CHECK_INTERVAL = 30 * 60 * 1000; // 30 minutes
   private static readonly REMINDER_WINDOW_MIN = 1 * 60 * 60 * 1000; // 1 hour
-  private static readonly REMINDER_WINDOW_MAX = 2.5 * 60 * 60 * 1000; // 2.5 hours
+  private static readonly REMINDER_WINDOW_MAX = 12 * 60 * 60 * 1000; // 12 hours
   private static lastCleanupDate: string = '';
 
   /**
@@ -38,7 +38,7 @@ export class Scheduler {
       console.error('[Scheduler] Error in initial check:', err);
     });
 
-    // Then run every hour
+    // Then run every 30 minutes
     this.intervalId = setInterval(() => {
       this.checkDeadlines(client).catch(err => {
         console.error('[Scheduler] Error checking deadlines:', err);
@@ -60,7 +60,7 @@ export class Scheduler {
   }
 
   /**
-   * Main check logic - called every hour
+   * Main check logic - called every 30 minutes
    */
   private static async checkDeadlines(client: Client): Promise<void> {
     console.log('[Scheduler] Checking deadlines...');
@@ -91,7 +91,7 @@ export class Scheduler {
 
       // --- Pre-deadline reminders (DM only to players who haven't acted) ---
 
-      // Submission reminder: ~2h before submission deadline
+      // Submission reminder: ~12h before submission deadline
       if (round.status === 'submission'
         && !round.notificationsSent.submissionReminder
         && this.isInReminderWindow(toTimestamp(round.submissionDeadline), now)
@@ -100,7 +100,7 @@ export class Scheduler {
         remindersCount++;
       }
 
-      // Voting reminder: ~2h before voting deadline
+      // Voting reminder: ~12h before voting deadline
       if (round.status === 'voting'
         && !round.notificationsSent.votingReminder
         && this.isInReminderWindow(toTimestamp(round.votingDeadline), now)
